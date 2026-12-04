@@ -1,6 +1,8 @@
 package com.livehub.app.ui.components
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +45,35 @@ fun LiveHubFilterChip(
       labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
       selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
       selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+    ),
+  )
+}
+
+/**
+ * The same pill, for a one-tap action rather than a filter.
+ *
+ * The search screen's 最近搜索 row drew Material's stock `AssistChip`, which has an outline, about 70dp
+ * below the platform row's filled, borderless pills. Two chip styles on one screen, at the same size,
+ * and the outlined one — the *secondary* control — is the heavier of the two: the eye found the recent
+ * keywords before the platform switcher. `AssistChip` is still the right component (it is an action, and
+ * it publishes the right role and ripple); only its colours and border change, so the app has one pill
+ * language again.
+ */
+@Composable
+fun LiveHubAssistChip(
+  onClick: () -> Unit,
+  label: @Composable () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  AssistChip(
+    onClick = onClick,
+    label = label,
+    modifier = modifier,
+    shape = RoundedCornerShape(50),
+    border = null,
+    colors = AssistChipDefaults.assistChipColors(
+      containerColor = MaterialTheme.colorScheme.surfaceVariant,
+      labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
     ),
   )
 }

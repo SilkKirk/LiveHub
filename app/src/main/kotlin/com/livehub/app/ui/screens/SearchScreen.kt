@@ -27,7 +27,6 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.SearchOff
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +51,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.livehub.app.ui.components.LiveHubAssistChip
 import com.livehub.app.ui.components.LiveHubFilterChip
 import com.livehub.app.ui.UiAction
 import com.livehub.app.ui.UiState
@@ -479,10 +479,15 @@ private fun RecentSearches(
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       items(keywords) { keyword ->
-        AssistChip(onClick = { onPick(keyword) }, label = { Text(keyword) })
+        // Not the stock `AssistChip`: its outline made the secondary row the heaviest thing on the
+        // screen. See `LiveHubAssistChip`.
+        LiveHubAssistChip(onClick = { onPick(keyword) }, label = { Text(keyword) })
       }
     }
-    TextButton(onClick = onClear, modifier = Modifier.padding(start = 4.dp)) {
+    // No `start` padding: 清空历史 is aligned with the title above and the chips beside it, all of
+    // which start at the row's 12dp inset. The 4dp it used to carry (plus `TextButton`'s own 12dp of
+    // inner padding) pushed it out of line with everything else in the block.
+    TextButton(onClick = onClear) {
       Text("清空历史")
     }
   }
