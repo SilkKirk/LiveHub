@@ -2,6 +2,7 @@ package com.livehub.app.ui.screens
 
 import android.content.Context
 import android.util.Log
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -40,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -86,6 +88,9 @@ import kotlinx.coroutines.withContext
 @Composable
 fun SettingsScreen(state: UiState, onAction: (UiAction) -> Unit) {
   var keywordDraft by remember { mutableStateOf("") }
+  // Whether the blocked-keyword card is showing all fifty rows or its first five. Page state, not a
+  // setting: it survives scrolling the card out of composition, and is dropped with the screen.
+  var keywordsExpanded by rememberSaveable { mutableStateOf(false) }
   // The sheet owns a WebView, so its visibility is page state, not ViewModel state: a
   // configuration change should close it rather than silently keep a logged-in browser alive.
   var showDouyinLogin by remember { mutableStateOf(false) }
@@ -268,7 +273,16 @@ fun SettingsScreen(state: UiState, onAction: (UiAction) -> Unit) {
               modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
             )
           } else {
-            state.blockedKeywords.forEach { keyword ->
+            // Five rows, then one that counts the rest. Each row is a 56dp `ListItem`, the cap is fifty
+            // words, and this card sits above 存储 — so a full list pushed 清除缓存 about 3300dp down,
+            // more than five screens away, on the page whose most-visited control it is. The fold is the
+            // same shape as the category tree's: the thing itself first, the rest one tap away.
+            val shown = if (keywordsExpanded) {
+              state.blockedKeywords
+            } else {
+              state.blockedKeywords.take(KEYWORDS_PREVIEW)
+            }
+            shown.forEach { keyword ->
               ListItem(
                 colors = listRowColors(),
                 leadingContent = { RowIcon(Icons.Outlined.Block) },
@@ -280,6 +294,24 @@ fun SettingsScreen(state: UiState, onAction: (UiAction) -> Unit) {
                     },
                   ) { Text("移除") }
                 },
+              )
+            }
+            val hidden = state.blockedKeywords.size - KEYWORDS_PREVIEW
+            if (hidden > 0) {
+              ListItem(
+                colors = listRowColors(),
+                headlineContent = {
+                  Text(
+                    text = if (keywordsExpanded) "收起" else "还有 $hidden 个，展开",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                  )
+                },
+                // The row is the target, not the words in it: a `TextButton` would have shrunk the tap
+                // area to the label. 56dp of `ListItem` clears the minimum without an extra box.
+                modifier = Modifier.clickable(
+                  onClickLabel = if (keywordsExpanded) "收起屏蔽词" else "展开屏蔽词",
+                ) { keywordsExpanded = !keywordsExpanded },
               )
             }
           }
@@ -563,6 +595,14 @@ internal fun formatCacheSize(bytes: Long): String {
 }
 
 // Binary multiples, which is what the sizes shown to a user are built from (1024 bytes per KB).
+/**
+ * How many blocked words the card shows before folding the rest behind one row.
+ *
+ * Fifty rows of ListItem is 2800dp of card above 存储; five keeps the page navigable while still
+ * showing what the list is.
+ */
+private const val KEYWORDS_PREVIEW = 5
+
 private const val CACHE_KB = 1024L
 private const val CACHE_MB = 1024L * CACHE_KB
 private const val CACHE_GB = 1024L * CACHE_MB

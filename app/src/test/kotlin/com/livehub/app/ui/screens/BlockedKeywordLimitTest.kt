@@ -14,6 +14,7 @@ import com.livehub.app.di.MAX_BLOCKED_KEYWORDS
 import com.livehub.app.ui.Screen
 import com.livehub.app.ui.UiState
 import com.livehub.core.designsystem.LiveHubTheme
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -112,5 +113,40 @@ class BlockedKeywordLimitTest {
   private fun typeDraft(word: String) {
     composeRule.onNode(hasSetTextAction()).performTextInput(word)
     composeRule.waitForIdle()
+  }
+
+  /**
+   * A long list is folded behind one row.
+   *
+   * Every word was its own 56dp `ListItem` in the same card, and the cap is fifty — so a full list came
+   * to ≈2800dp of card, which put 存储 (and 清除缓存, the thing people come back to this page for) more
+   * than five screens below the top. The card now shows five and counts the rest.
+   */
+  @Test
+  fun `a long list of words is folded behind one row`() {
+    render(List(20) { "词$it" })
+
+    scrollTo("还有 15 个，展开")
+    composeRule.onNodeWithText("词0").assertExists()
+    composeRule.onNodeWithText("词5").assertDoesNotExist()
+
+    composeRule.onNodeWithText("还有 15 个，展开").performClick()
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithText("词5").assertExists()
+    composeRule.onNodeWithText("收起").assertExists()
+  }
+
+  /** A list that fits is not given a pointless "还有 0 个" row. */
+  @Test
+  fun `a short list has no fold`() {
+    render(listOf("广告", "刷屏"))
+
+    scrollTo("刷屏")
+    composeRule.onNodeWithText("收起").assertDoesNotExist()
+    assertTrue(
+      "a two-word list must not offer a fold",
+      composeRule.onAllNodesWithText("展开", substring = true).fetchSemanticsNodes().isEmpty(),
+    )
   }
 }
