@@ -340,8 +340,12 @@ private fun ThisDeviceCard(
         // carry three controls whose names all began with 刷新 — this one, the bare 刷新 icon below
         // and 重新扫描 in the discovery card — so which one re-read what could only be told by
         // position. See `DiscoveryCard` and the action row for the other two.
+        //
+        // And it is not "generate" most of the time either: a code is issued when the page opens, so
+        // what the button does while one is on screen and counting down is replace it. `换成` says that
+        // without borrowing the 重新- prefix that round 139 separated the three controls with.
         TextButton(onClick = { onAction(UiAction.RefreshPairingCode) }) {
-          Text("生成匹配码")
+          Text(if (state.pairingCode.isNotBlank() && state.pairingCodeSecondsLeft > 0) "换一个匹配码" else "生成匹配码")
         }
       }
 

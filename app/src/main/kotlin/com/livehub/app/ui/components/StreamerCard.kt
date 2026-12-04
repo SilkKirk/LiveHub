@@ -58,6 +58,17 @@ private val CardShape = RoundedCornerShape(16.dp)
  */
 internal val CardMinWidth: Dp = 140.dp
 
+/**
+ * The search row's cover, and the one number the loading skeleton has to agree with.
+ *
+ * `StreamerListSkeleton` drew a 100×66 cover while this row drew 104×68, so the column of thumbnails
+ * moved 6dp left and grew 4dp on the frame the first page arrived (`11d-search-loading`). Shared so the
+ * two cannot drift apart again — the comment beside the skeleton claimed they matched for ten rounds.
+ */
+internal val SEARCH_COVER_WIDTH: Dp = 104.dp
+
+internal val SEARCH_COVER_HEIGHT: Dp = 68.dp
+
 /** The cover is inset inside the card, so its radius is the card's minus the inset. */
 
 /** Badges are fully rounded rather than 4dp rectangles: they read as labels, not as chips. */
@@ -349,7 +360,7 @@ fun StreamerSearchCard(
   ) {
     Box(
       modifier = Modifier
-        .size(width = 104.dp, height = 68.dp)
+        .size(width = SEARCH_COVER_WIDTH, height = SEARCH_COVER_HEIGHT)
         .clip(RoundedCornerShape(10.dp)),
     ) {
       CoverImage(streamer = streamer)

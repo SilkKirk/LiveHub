@@ -224,9 +224,12 @@ fun StreamerGridSkeleton(
     // moment the first page arrives and every tile jumps sideways. Both use [CardMinWidth].
     columns = GridCells.Adaptive(minSize = CardMinWidth),
     modifier = modifier.fillMaxSize(),
-    contentPadding = PaddingValues(12.dp),
+    // The two insets and the two arrangements are the grid's own (`RoomGrid`): 12dp at the sides, 10dp
+    // top and bottom, 10dp between columns, 12dp between rows. They used to be 12dp all round and 10dp
+    // both ways, which is why the first page arrived with every tile a little off.
+    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
     horizontalArrangement = Arrangement.spacedBy(10.dp),
-    verticalArrangement = Arrangement.spacedBy(10.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
     userScrollEnabled = false,
   ) {
     items(count = itemCount) {
@@ -241,8 +244,17 @@ fun StreamerGridSkeleton(
               RoundedCornerShape(12.dp),
             ),
         )
-        SkeletonBar(widthFraction = 0.9f, topPadding = 8.dp)
-        SkeletonBar(widthFraction = 0.55f, topPadding = 6.dp, height = 10.dp)
+        // The text block under the cover is 68dp on a real tile — `StreamerCard`: 8dp above the title,
+        // two `titleSmall` lines (2 × 20dp), 4dp, then the `labelMedium` name line (16dp). The bars
+        // here used to be 8+12 plus 6+10 = 36dp, so every row of the skeleton was 32dp shorter than the
+        // tile it promised and the grid jumped 34dp per row when data arrived (`04-home-loading`).
+        //
+        // These heights are dp, not `MaterialTheme` values on purpose: they describe the *shape* of a
+        // tile, and a skeleton that grew with the type scale would be promising a layout the real tile
+        // fills differently (its two title lines are the type scale's business, not the skeleton's).
+        SkeletonBar(widthFraction = 0.9f, topPadding = 8.dp, height = 20.dp)
+        SkeletonBar(widthFraction = 0.9f, topPadding = 0.dp, height = 20.dp)
+        SkeletonBar(widthFraction = 0.55f, topPadding = 4.dp, height = 16.dp)
       }
     }
   }
@@ -268,17 +280,19 @@ fun StreamerListSkeleton(
   ) {
     items(count = itemCount) {
       Row(
-        // Same cover width, gap and padding as `StreamerSearchCard`, so the first page does not
-        // shift sideways when it arrives.
-        modifier = Modifier.padding(start = 8.dp, top = 8.dp, end = 6.dp, bottom = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        // The numbers are `StreamerSearchCard`'s own: 2dp at the sides, 6dp above and below, a 10dp gap
+        // and a 104×68 cover. The comment here claimed all of that while the code said 8dp, a 100×66
+        // cover and an 8dp gap — so the cover moved 6dp left and grew 4dp when results arrived, and the
+        // whole column of thumbnails flicked sideways on the frame the load finished (`11d-search-loading`).
+        modifier = Modifier.padding(start = 2.dp, top = 6.dp, end = 2.dp, bottom = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
       ) {
         Box(
           modifier = Modifier
-            .size(width = 100.dp, height = 66.dp)
+            .size(width = SEARCH_COVER_WIDTH, height = SEARCH_COVER_HEIGHT)
             .background(
               MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-              RoundedCornerShape(8.dp),
+              RoundedCornerShape(10.dp),
             ),
         )
         Column(modifier = Modifier.weight(1f)) {

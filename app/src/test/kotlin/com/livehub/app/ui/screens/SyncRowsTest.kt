@@ -140,6 +140,30 @@ class SyncRowsTest {
   }
 
   /**
+   * A live code is replaced, not generated.
+   *
+   * The button said 生成匹配码 while a code was already on screen and counting down — at that point it
+   * never generates anything, it swaps one code for another, and the only honest difference between the
+   * two states is which of them you are looking at.
+   */
+  @Test
+  fun `a live code offers to replace itself`() {
+    render(state().copy(pairingCode = "482913", pairingCodeSecondsLeft = 200))
+
+    composeRule.onNodeWithText("换一个匹配码").assertExists()
+    composeRule.onNodeWithText("生成匹配码").assertDoesNotExist()
+  }
+
+  /** With no code (or an expired one) there is nothing to replace, so the label says what it does. */
+  @Test
+  fun `an expired code goes back to generating`() {
+    render(state().copy(pairingCode = "482913", pairingCodeSecondsLeft = 0))
+
+    composeRule.onNodeWithText("生成匹配码").assertExists()
+    composeRule.onNodeWithText("换一个匹配码").assertDoesNotExist()
+  }
+
+  /**
    * On a system that never asks, the page does not promise a prompt.
    *
    * Below `LocalNetworkAccess.REQUIRED_FROM_SDK` there is no local-network sheet at all, and the copy
