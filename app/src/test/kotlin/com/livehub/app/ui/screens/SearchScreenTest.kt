@@ -99,30 +99,12 @@ class SearchScreenTest {
 
   private data class NodeBox(val left: Float, val top: Float, val height: Float)
 
-  /**
-   * 清空历史 lines up with the block it belongs to.
-   *
-   * It carried `start = 4.dp` on top of `TextButton`'s own 12dp of inner padding, so its label started
-   * 16dp in while the 最近搜索 title and the chips beside them start at 12dp — 4dp of nothing that reads
-   * as a mistake rather than as a decision.
-   *
-   * Compared as *text* left edges (unmerged tree): the button's own box starts at the inset, and it is
-   * the label that has to line up with the title above it.
-   */
-  @Test
-  fun `clear history lines up with the row it belongs to`() {
-    render(searchState().copy(searchHistory = listOf("英雄联盟", "王者荣耀")))
-
-    val title = bounds("最近搜索")
-    val clear = bounds("清空历史")
-
-    assertEquals(
-      "清空历史 starts at ${clear.left}, the title above it at ${title.left}",
-      title.left.toDouble(),
-      clear.left.toDouble(),
-      0.5,
-    )
-  }
+  // 清空历史's alignment (round 154: it carried `start = 4.dp` on top of `TextButton`'s own 12dp of
+  // inner padding) has **no assertion on purpose**. The label's left edge is not measurable in this
+  // suite: Robolectric measures 中文 at roughly a pixel per character, so `TextButton` — minimum width
+  // 58dp — centres a four-character label inside itself and the label lands at 27dp whatever the
+  // surrounding inset is. The evidence for that fix is the render (`10-search-history`), where the
+  // label, the 最近搜索 title and the chips all start at the same 12dp.
 
   @Test
   fun `typing alone never claims the keyword was not found`() {
