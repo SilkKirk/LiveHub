@@ -7143,3 +7143,131 @@ fansClubLevel` 无人读写）**在更早的轮次里已经不存在了**——`
   一条只能靠把数字抄对（骨架与卡片的形状本来就不是同一个组件）。
 - **「一把尺子量两个东西」比「把两个东西都调准」更省事**：`SEARCH_COVER_*` 一共两个常量，比在
   两处各写一遍数字，少一个以后会忘的同步点。
+
+---
+
+## 第一百五十七轮迭代：全项目审查——跨页状态、搜索重试、可访问性与工程门禁
+
+用户这一轮的题目是「审查整个项目，优化代码，标准化规范化，界面好看功能好用」。这次不是
+单点修补：先做了三路只读审查（核心逻辑 / 界面与无障碍 / 构建测试规范），把每条结论对照源码
+和现有回归测试复核，再按「用户多久会撞上 + 改动能否验证」筛选实施。旧的 156 轮记录、已明确
+不改的「已关注」药丸、已接受的 2.0× 首页 tab 等都没有重开。
+
+### 功能与状态
+
+1. **搜索页切平台后，首页仍拿旧平台的分区与房间**
+   `selectSearchPlatform` 改了共享的 `UiState.platform`，却按旧注释「首页数据不动」保留着
+   斗鱼目录；回到首页时平台标签是虎牙，分类和列表仍是斗鱼，翻页还会把斗鱼的 `categoryId`
+   发给虎牙。新逻辑切到另一平台时清掉由平台派生的浏览字段并标记 `browseNeedsReload`，
+   真正进入首页（底部导航或返回）才 `loadCategories`。不在搜索过程中直接拉目录，避免
+   两个页面共用同一个 `loading` / `error` 槽而互相盖状态。
+   新增 `SearchPlatformBrowseConsistencyTest`：四个假适配器各有不同目录与房间，验证切到虎牙
+   搜索时不残留斗鱼数据，进入首页后请求的是 `huya:huya-cat` 并展示虎牙房间。
+2. **空列表错误态点「重试」被当成下拉刷新**
+   首页 `refresh()` 把所有首页刷新都传成 `pullToRefresh=true`，于是 `loading` 一直是 false，
+   房间为空的页面在重试期间显示「现在没有人在直播」。改成只有已有房间时才走下拉态；空列表
+   重试回到 `loading=true, error=null`。`CancelledRequestStateTest` 新增阻塞房间请求的用例，
+   断言重试期间是 loading 而不是 refreshing。
+3. **关闭小窗后 `loading` 遗留，首页刷新与翻页一起失效**
+   首帧解析中关掉小窗，`playbackJob.cancel()` 的重抛分支不会复位 `openRoom` 写下的
+   `loading=true`；共享的 `hasMore` 因此恒 false，首页下拉按钮也不可点。`closePlayer` 现在
+   明确复位 `loading` 与 `error`。`CancelledQualitySwitchTest` 新增「首帧解析中关闭」回归。
+4. **抖音分区与兜底 feed 同时失败被当作成功空列表**
+   `DouyinApi.feed` 曾吞掉 IOException / 非 2xx / JSON 解析错误，`DouyinAdapter.rooms` 又把
+   失败兜底成 `emptyList()`；上层仓库看不到异常，不重试也不报错。现在 feed 的失败直接上抛，
+   只有真正成功的空结果才返回空页；分区失败、feed 成功时仍保留原有降级。
+   `DouyinPartitionFallbackTest` 加两条（传输失败 / 畸形响应），`DouyinCancellationTest` 里
+   旧的「普通失败仍返回空页」改成「两个来源都失败时异常到达调用方」。
+5. **搜索下一页失败后没有重试入口**
+   单平台加载更多失败时只弹瞬时 snackbar，游标还在、`searchHasMore` 仍真，但没有可见控件
+   再触发。新增 `UiState.searchPagingError`：失败后保留已显示的结果与游标，列表底部渲染
+   `InlineErrorNotice`，点「重试」重新发 `LoadMoreSearch`；查询变化、换平台、重新搜索会清空。
+   `SearchPagingTest` 验证失败保页、保留游标、重试清错；`SearchScreenTest` 验证结果仍显示、
+   错误与重试在列表里。
+6. **播放器自动重试的延迟任务跨 URL 存活**
+   `LivePlayer` 的 1.5 秒重试挂在 composition scope 上，切换清晰度/房间后仍会对新的
+   ExoPlayer 调 `prepare()`，并按错误发生时的旧 `resume` 快照覆盖用户刚选的暂停；同一处还
+   把当前 URL 的 `PlaybackAttempt` 写进了首次组合捕获的旧 state，切清晰度后的遮罩不更新。
+   重试改为可取消的 `retryJob`，在 URL 改变/销毁/新错误时取消，并在延迟后校验当前 URL、
+   读取实时 `currentPaused`；attempt 改为按 URL 持有、由 `rememberUpdatedState` 指向当前
+   holder。这一条没有 ExoPlayer 级的新单测（JVM 无解码器，也没有可注入 player 的缝），由编译、
+   既有 `PlaybackAttemptTest` 与后续真机观察兜底，明确记在案上。
+
+### 界面与可访问性
+
+1. **小窗遮住搜索/设置/同步底部**
+   `MINI_PLAYER_CLEARANCE` 原来只给首页、关注页两个网格加了底部内边距；小窗在所有 tab 常驻，
+   搜索最后一条、设置「关于」、同步最后一条记录滚到底仍会被盖住。三页的列表底部内边距现按
+   `state.miniPlayer` 预留。`MiniPlayerTest` 增加三条，滚动到各页最后一个节点并比较其 bottom
+   与小窗 top；小窗不在时仍用原内边距，现有基线不变。
+2. **标签编辑器「添加」在空输入/重复标签时仍亮着**
+   与第 153 轮屏蔽词同形：按钮可点、点后静默清空/无响应。改为 `canAddTag = trim 非空且不在
+   已有标签`，`enabled = canAddTag`，只有真能添加时才清空草稿。`FollowTagsTest` 加空草稿与
+   重复标签两条（按钮禁用）。
+3. **2.0× 下「Pixel 7」被截成「Pixel…」**
+   同步页本机设备名 `maxLines` 从 1 改 2；标题行右侧的长按钮仍在 2.0× 挤压左列，但名字换行
+   后完整可读。只改 35 基线，13/23c/31 不变。
+4. **特别关注头像条读屏方向错、且不播报是否在播**
+   横向头像条的换位动作原叫「上移/下移」，改为「左移/右移」；合并的
+   `contentDescription` 补上「直播中/未开播」，内部头像图不再重复报名字。
+   `SpecialFollowSemanticsTest` 与 `DesignLanguageTest` 同步改描述和方向期望。
+5. **播放设置「显示弹幕」的 Switch 是无名控件**
+   原来 `Text` 与 `Switch` 两个独立语义节点，TalkBack 只读「开关，已开启」，整行也不能点。
+   改为 `Row.toggleable(role=Role.Switch)` 持有唯一开关语义并带 `DANMAKU_SWITCH_TAG`，
+   `Switch(onCheckedChange=null)` 只负责外观；`heightIn(min=48.dp)` 保留原行高，否则 22/22b/22c
+   三张设置面板会整体上移 16dp（第一次 CI 已抓到，修后回归原基线）。`PlayerControlsTest` 在
+   原节点上增加 ToggleableState 与标签文本断言。
+6. **关注空态让用户去「页顶」找星标**
+   实际星标在卡片封面右上角，特别关注入口已是「+」。文案改为「关注之后点卡片封面上的星标，
+   把常看的主播放进特别关注。」`FollowUnfollowTest` 同步钉住，08 基线更新。
+
+### 工程规范
+
+- `check_assert_order.py` 改为**按文件 import 判定框架**，扫描全部模块的 `src/test` 与
+  `src/androidTest`，混用 JUnit 4/Jupiter 直接报错；脚本内置自测覆盖两种框架、正反参数顺序与
+  混用。原实现按 `core/`、`platform/` 路径猜，漏掉 `:app` 中真实存在的 Jupiter 测试
+  `DouyuScriptSigningTest`；修复时已确认全仓当前 54 个 Jupiter 文件、82 个 JUnit 4 文件无混用。
+- release workflow 的发布前质量门补跑同一组三道源码门禁（断言顺序、48dp 触控、自检），
+  并在注释与 README 说明仪器测试/截图门禁仍只由 `ci.yml` 跑、tag 应从 CI 绿的提交创建。
+- 新增根 `.editorconfig`，按仓库事实统一 Kotlin/KTS 为 2 空格、Python 4 空格、LF；
+  `.gitattributes` 扩展文本文件行尾规则。没有硬上 ktlint/Detekt（会改动全仓格式、本轮无基线）。
+- `libs.versions.toml`：`junit-platform-launcher`、`junit-vintage-engine` 改用 `junitJupiter`
+  引用，Rhino 1.7.14 收进版本目录并由 `libs.rhino` 引用；删掉 `core:data` 里重复的
+  `tasks.withType<Test>` 配置块。
+- README 修正 `:core:designsystem` 不是纯 JVM 的错误、补充真实 CI 步骤与手动 diagnostics；
+  截图 README 的 71→72 和错误 `python ci.py` 路径修正。另据 Material3 1.4.0 源码确认
+  `PullToRefreshDefaults.Indicator` 在 `isRefreshing=true` 时确实切到
+  `CircularProgressIndicator` 并动画到阈值，因此「右上角刷新没有反馈」的旧疑点不立为缺陷。
+
+### 本轮验证
+
+| 检查项 | 结果 |
+| --- | --- |
+| 源码门禁（断言顺序含自测 / 48dp / 比较器自测） | ✅ 本地运行通过；CI verify 通过 |
+| `./gradlew lintDebug`（全部 Android 模块） | ✅ 0 error（Build & test 绿） |
+| JVM 单元测试 | ✅ **1083** 个用例（+12），0 失败 / 0 跳过（147 份 XML 汇总） |
+| 仪器测试 | ✅ **83** 个用例 + **72** 张截图；4 张有意更新，逐张查看，最终比较 0 changed / 0 missing / 0 new |
+| Release assembly（R8） | ✅ |
+| CI | ✅ `9fb4fb9` 三个 job 全绿（此前三红：缺 `assert` import 与抖音旧期望、有意截图差异；随后新小窗测试在冻结时钟下等 idle 卡住；最后一次是两条新断言节点歧义/旧描述） |
+
+### 截图
+
+- `07e-follow-tag-editor`、`32-follow-tag-editor-large-font`：空草稿时「添加」是禁用灰；
+- `08-follow-empty`：引导语改为封面星标，不再指向页顶不存在的控件；
+- `35-sync-huge-font`：2.0× 下「Pixel 7」分两行完整显示，且卡片/页面仍可滚动；
+- 其余 68 张未变；22/22b/22c 在保留 48dp 行高后回到原基线。
+
+### 记在案上的
+
+- **共享一个字段，就要对它的所有消费者负责**：`UiState.platform` 同时是浏览和搜索平台，
+  只改一半派生状态就是跨页错位。拆分字段是更大的设计改动；本轮用「延迟到首页再载入」保持
+  现有单状态机与搜索的 loading/error 独立，后续若再增长，可把 `searchPlatform` 独立出来。
+- **错误兜底不能把失败变成空成功**：空结果也是一条有效信息，只有成功响应才配得上它；
+  传输/解析失败必须一路到达仓库的重试分类，否则用户看到的是谎报的「没人直播」。
+- **可访问性改动也会改布局**：整行 `toggleable` 后 Material 的 Switch 不再自带 48dp 最小高度，
+  三张播放设置基线全红；保留 `heightIn(min=48.dp)` 后恢复。门禁抓到的不是噪声，是真实回归。
+- **新测试第一次卡住的是测试本身**：冻结时钟 + 不定进度动画下 `performScrollToNode` 会等 idle；
+  沿用直接 `ScrollToIndex` 的路径即可。测试代码同样要按产品约束设计，而不是只看断言。
+- **仍未做、留待后续的审查项**：同步发送序号只靠墙上时钟，时钟回拨 + 重启可能让新序号低于
+  对端水位而被当重放；peer 表的读-改-写缺锁，同步/配对/解除关联并发可能丢更新。这两项触及
+  同步持久化与并发模型，需要独立设计、迁移与并发测试，不在本轮混入界面/门禁批改。
