@@ -4,13 +4,17 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performScrollToNode
 import com.livehub.core.model.Platform
 import com.livehub.core.model.Streamer
+import com.livehub.core.sync.SyncLogEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -118,6 +122,65 @@ class MiniPlayerTest {
     assertTrue(
       "the last followed card ends at ${lastTitle.bottom}, the window starts at ${window.top}",
       lastTitle.bottom <= window.top,
+    )
+  }
+
+  @Test
+  fun `the search results' last row stops above the floating window`() {
+    render(
+      miniState(screen = Screen.Search).copy(
+        searchQuery = "团团",
+        lastSearchQuery = "团团",
+        searchResults = rooms,
+      ),
+    )
+    scrollToLastCard()
+
+    assertAboveWindow("标题40")
+  }
+
+  @Test
+  fun `the settings page's last card stops above the floating window`() {
+    render(miniState(screen = Screen.Settings))
+
+    val footer = "聚合直播客户端，支持斗鱼、虎牙、抖音与哔哩哔哩。仅用于学习交流。"
+    composeRule.onNode(hasScrollAction()).performScrollToNode(hasText(footer))
+    composeRule.mainClock.advanceTimeBy(500L)
+    composeRule.waitForIdle()
+
+    assertAboveWindow(footer)
+  }
+
+  @Test
+  fun `the sync page's last log row stops above the floating window`() {
+    val log = (1..40).map { index ->
+      SyncLogEntry(
+        at = 1_700_000_000_000L + index,
+        direction = SyncLogEntry.Direction.PUSH,
+        peerName = "设备$index",
+        scope = "关注",
+        itemCount = index,
+        success = true,
+      )
+    }
+    render(miniState(screen = Screen.Sync).copy(syncLog = log))
+
+    val lastRow = "关注 · 设备40"
+    composeRule.onNode(hasScrollAction()).performScrollToNode(hasText(lastRow))
+    composeRule.mainClock.advanceTimeBy(500L)
+    composeRule.waitForIdle()
+
+    assertAboveWindow(lastRow)
+  }
+
+  /** The named node's bottom edge must be above the floating player's top edge. */
+  private fun assertAboveWindow(text: String) {
+    val window = composeRule.onNodeWithContentDescription("展开播放页")
+      .fetchSemanticsNode().boundsInRoot
+    val last = composeRule.onNodeWithText(text).fetchSemanticsNode().boundsInRoot
+    assertTrue(
+      "$text ends at ${last.bottom}, the floating window starts at ${window.top}",
+      last.bottom <= window.top,
     )
   }
 

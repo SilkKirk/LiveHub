@@ -291,11 +291,13 @@ class DouyinApi(
       "count" to count.toString(),
       "offset" to offset.toString(),
     )
-    val response = runCatchingCancellable {
-      http.get("$URL_FEED?${DouyinSigner.signQuery(params)}", headers = headers()).requireSuccess()
-    }.getOrNull() ?: return emptyList<Streamer>() to false
-    val root = runCatching { parseObject(response.body, "feed") }.getOrNull()
-      ?: return emptyList<Streamer>() to false
+    // Failures used to be turned into an empty page here, before DouyinAdapter's own fallback
+    // could see them. That made offline / 5xx / malformed responses indistinguishable from a
+    // genuinely quiet feed and bypassed the repository's retry policy. A successful response
+    // without a room array still means "nothing to recommend" and stays empty.
+    val response = http.get("$URL_FEED?${DouyinSigner.signQuery(params)}", headers = headers())
+      .requireSuccess()
+    val root = parseObject(response.body, "feed")
     val list = root["data"] as? JsonArray ?: return emptyList<Streamer>() to false
     val rooms = list.mapNotNull { parseFeedItem(it) }
     // The feed caps `count` server-side (6 in practice) and ignores `offset`, so a short

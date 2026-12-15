@@ -164,7 +164,9 @@ private fun SpecialAvatar(
       // semantics label carries the same information for TalkBack, which is what the clip was
       // standing in for.
       .semantics {
-        contentDescription = "特别关注 ${streamer.streamerName}"
+        contentDescription = "特别关注 ${streamer.streamerName}，${
+          if (streamer.isLive) "直播中" else "未开播"
+        }"
         // Only the neighbours that exist; see reorderActionsFor.
         if (reorder.isNotEmpty()) customActions = reorder
       },
@@ -237,7 +239,9 @@ private fun AvatarImage(streamer: Streamer, sizeDp: Int) {
   } else {
     AsyncImage(
       model = url,
-      contentDescription = streamer.streamerName,
+      // The column's merged description already names the room; repeating it here announced the
+      // name twice when focus moved onto the strip.
+      contentDescription = null,
       contentScale = ContentScale.Crop,
       modifier = Modifier
         .size(sizeDp.dp)
@@ -278,8 +282,8 @@ private fun AddSlot(onClick: () -> Unit) {
  * The drag handler turns a pixel delta into a target index. A menu cannot express a delta, so a
  * screen reader gets the two steps it can say — and nothing here is new behaviour: both entries call
  * the `onReorder` the gesture calls, with the index next door. A slot at either end offers only the
- * direction it can still move: an 上移 that does nothing reads as a broken control rather than as
- * the start of the row.
+ * direction it can still move: an action that does nothing reads as a broken control rather than
+ * as the start of the row. The strip is horizontal, so those directions are 左移 / 右移.
  */
 private fun reorderActionsFor(
   streamer: Streamer,
@@ -289,13 +293,13 @@ private fun reorderActionsFor(
   val from = streamers.indexOfFirst { it.key == streamer.key }
   val actions = mutableListOf<CustomAccessibilityAction>()
   if (from > 0) {
-    actions += CustomAccessibilityAction(label = "上移") {
+    actions += CustomAccessibilityAction(label = "左移") {
       onReorder(streamer, from - 1)
       true
     }
   }
   if (from in 0 until streamers.lastIndex) {
-    actions += CustomAccessibilityAction(label = "下移") {
+    actions += CustomAccessibilityAction(label = "右移") {
       onReorder(streamer, from + 1)
       true
     }

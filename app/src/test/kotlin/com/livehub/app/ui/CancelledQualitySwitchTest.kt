@@ -145,6 +145,24 @@ class CancelledQualitySwitchTest {
   }
 
   /**
+   * Closing the mini window while the first resolve is in flight clears the loading flag.
+   *
+   * That flag is shared with the browse surface: leaving it up disabled pull-to-refresh and made
+   * `hasMore` false, so the home grid could neither refresh nor load another page.
+   */
+  @Test
+  fun `closing the player during the first resolve clears loading`() {
+    adapter.blockNextPlayback = true
+    viewModel.onAction(UiAction.OpenRoom(room))
+    awaitCondition { state.room?.key == room.key && state.loading }
+
+    viewModel.onAction(UiAction.ClosePlayer)
+    idle()
+
+    assertFalse("a closed player must not leave the browse surface loading", state.loading)
+  }
+
+  /**
    * A fake adapter that can hold a `playback` call open.
    *
    * `awaitCancellation()` rather than a latch next to a `delay`: the switch has to stay suspended

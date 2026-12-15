@@ -102,8 +102,10 @@ class DouyinAdapter(
     // The signature was rejected (an expired `msToken`, or Douyin tightening the check again).
     // This is a genuine degradation, not the normal path: the feed ignores the partition, so the
     // tab shows 推荐 content under a partition label.
-    val feed = runCatchingCancellable { api.feed(offset = (page - 1) * DouyinApi.PAGE_SIZE, count = DouyinApi.PAGE_SIZE) }
-      .getOrDefault(emptyList<Streamer>() to false)
+    // If the fallback fails too, let that failure reach the repository's retry policy. It used
+    // to be caught and turned into an empty successful page, so a network outage rendered as
+    // "这个分区暂时没有直播" and was never retried.
+    val feed = api.feed(offset = (page - 1) * DouyinApi.PAGE_SIZE, count = DouyinApi.PAGE_SIZE)
     return RoomPage(rooms = feed.first, nextCursor = null)
   }
 

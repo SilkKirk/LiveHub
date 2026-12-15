@@ -57,6 +57,7 @@ import com.livehub.app.ui.components.PageHeader
 import com.livehub.app.ui.components.SectionHeader
 import com.livehub.app.ui.components.LiveHubFilterChip
 import com.livehub.app.ui.components.listRowColors
+import com.livehub.app.ui.MINI_PLAYER_CLEARANCE
 import com.livehub.app.ui.UiAction
 import com.livehub.app.ui.UiState
 import com.livehub.core.designsystem.supportsDynamicColor
@@ -105,7 +106,7 @@ fun SettingsScreen(state: UiState, onAction: (UiAction) -> Unit) {
       start = PAGE_INSET,
       top = 0.dp,
       end = PAGE_INSET,
-      bottom = PAGE_INSET,
+      bottom = if (state.miniPlayer) MINI_PLAYER_CLEARANCE else PAGE_INSET,
     ),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {

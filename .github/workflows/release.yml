@@ -89,12 +89,11 @@ jobs:
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
 
-      # Nothing reaches a release without passing what a branch has to pass.
-      #
-      # This workflow is the only one that publishes, and it used to publish whatever the tree
-      # happened to be: a tag can be pushed on a commit whose CI is red, and nothing here looked.
-      # It runs *after* the SDK step because that is what exports `ANDROID_SDK_ROOT` and installs
-      # `platforms;android-37.2`; lint resolves the platform as soon as it starts.
+      # Branch-level source gates and JVM checks are repeated here before anything is published.
+      # This runs *after* the SDK step because that installs `platforms;android-37.2`; lint
+      # resolves the platform as soon as it starts. Instrumented tests and screenshot comparison
+      # need an emulator and stay in ci.yml, so a release tag must come from a commit whose
+      # Android CI is green.
       #
       # The task names are copied from `ci.yml` rather than invented, including
       # `:app:copyRobolectricRuntime`, which stages the `android-all` jar the Robolectric tests load
@@ -103,6 +102,11 @@ jobs:
       - name: Quality gate
         run: |
           set -euo pipefail
+          # Same pre-compile source gates as ci.yml. Instrumented rendering and the emulator
+          # suite still run only in ci.yml; cut a tag from a commit whose Android CI is green.
+          python3 .github/scripts/check_assert_order.py
+          python3 .github/scripts/check_touch_targets.py
+          python3 .github/scripts/compare_screenshots.py --self-test
           ./gradlew lintDebug :app:copyRobolectricRuntime --stacktrace
           ./gradlew test --stacktrace
 

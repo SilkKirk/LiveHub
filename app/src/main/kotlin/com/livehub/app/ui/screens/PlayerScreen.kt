@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -58,6 +59,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -1326,15 +1328,23 @@ internal fun PlayerSettings(
     // so neither read as "this is how it is now" — and the same stored value had two different
     // control shapes depending on which screen the user was on.
     Row(
-      modifier = Modifier.fillMaxWidth(),
+      // The whole row owns the switch. Without this the label and the control were two unrelated
+      // accessibility nodes: TalkBack announced only "开关，已开启", and the text could not toggle.
+      modifier = Modifier
+        .fillMaxWidth()
+        .testTag(DANMAKU_SWITCH_TAG)
+        .toggleable(
+          value = state.danmakuEnabled,
+          role = Role.Switch,
+          onValueChange = { onAction(UiAction.ToggleDanmaku(it)) },
+        ),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Text("显示弹幕", style = MaterialTheme.typography.bodyMedium)
       Spacer(Modifier.weight(1f))
       Switch(
         checked = state.danmakuEnabled,
-        onCheckedChange = { onAction(UiAction.ToggleDanmaku(it)) },
-        modifier = Modifier.testTag(DANMAKU_SWITCH_TAG),
+        onCheckedChange = null,
       )
     }
 

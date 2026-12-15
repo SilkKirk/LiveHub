@@ -1,6 +1,6 @@
 # 截图基线
 
-CI 每次跑仪器测试都会重新渲染这 71 张图，并用
+CI 每次跑仪器测试都会重新渲染这 72 张图，并用
 [`compare_screenshots.py`](../scripts/compare_screenshots.py) 与这里的基线比对。超出容差的差异会让
 `Instrumented tests` 这个 job 变红。
 
@@ -20,10 +20,12 @@ CI 每次跑仪器测试都会重新渲染这 71 张图，并用
 
 有意改界面时：
 
-```bash
-python ci.py shots --out E:\app\dist-shots\rN      # 下载这一轮的渲染
+以下命令在本仓库根目录执行（`ci.py` 位于工作区的上一级目录）：
+
+```powershell
+python ..\ci.py shots --out ..\dist-shots\rN      # 下载这一轮的渲染
 # 逐张看图，确认变化是你要的
-Copy-Item E:\app\dist-shots\rN\livehub-shots\*.png .github\screenshot-baseline\
+Copy-Item ..\dist-shots\rN\livehub-shots\*.png .github\screenshot-baseline\
 git add .github/screenshot-baseline && git commit -m "test(shots): 更新截图基线（<原因>）"
 ```
 

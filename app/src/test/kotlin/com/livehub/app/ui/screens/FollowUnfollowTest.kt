@@ -128,6 +128,10 @@ class FollowUnfollowTest {
 
     composeRule.onNodeWithText("还没有关注的主播").assertIsDisplayed()
     composeRule.onNodeWithText("关注").assertIsDisplayed()
+    composeRule.onNodeWithText(
+      "关注之后点卡片封面上的星标，把常看的主播放进特别关注。",
+      substring = true,
+    ).assertIsDisplayed()
   }
 
   @Test

@@ -164,6 +164,44 @@ class SearchPagingTest {
   }
 
   /**
+   * A failed next page keeps the first page and can be retried from the bottom of the list.
+   *
+   * It used to flash a snackbar and leave the cursor alive, so the user had no retry control and
+   * the endless-scroll trigger — whose inputs had not changed — did not fire again.
+   */
+  @Test
+  fun `a failed next page keeps the results and can be retried`() {
+    submit("英雄联盟")
+    val firstPage = viewModel.state.value.searchResults
+    assertTrue("the fixture must return rooms", firstPage.isNotEmpty())
+
+    http.failSearch = true
+    viewModel.onAction(UiAction.LoadMoreSearch)
+    awaitCondition {
+      viewModel.state.value.searchPagingError != null && !viewModel.state.value.loadingMore
+    }
+
+    val failed = viewModel.state.value
+    assertEquals("the valid first page must stay", firstPage.map { it.key }, failed.searchResults.map { it.key })
+    assertTrue("the cursor must survive for a retry", failed.searchHasMore)
+    assertTrue(
+      "the platform's reason must reach the list footer: ${failed.searchPagingError}",
+      failed.searchPagingError?.contains("网页而不是数据") == true,
+    )
+
+    http.failSearch = false
+    val beforeRetry = searchedKeywords.size
+    viewModel.onAction(UiAction.LoadMoreSearch)
+    awaitCondition {
+      searchedKeywords.size > beforeRetry && !viewModel.state.value.loadingMore &&
+        viewModel.state.value.searchPagingError == null
+    }
+
+    assertNull("a successful retry clears the footer error", viewModel.state.value.searchPagingError)
+    assertEquals("the retry must repeat the searched keyword", "英雄联盟", searchedKeywords.last())
+  }
+
+  /**
    * Emptying the field ends the search.
    *
    * The 清空 button in the "没有找到" state only cleared the text, so the keyword that had been

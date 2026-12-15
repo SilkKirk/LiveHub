@@ -4,10 +4,13 @@ import com.livehub.core.network.HttpClient
 import com.livehub.core.network.HttpResponse
 import com.livehub.core.network.NetworkException
 import com.livehub.platform.api.AssetReader
+import com.livehub.platform.api.PlatformProtocolException
+import java.io.IOException
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -136,5 +139,47 @@ class DouyinPartitionFallbackTest {
       http.urls.any { it.contains("/webcast/feed/") },
       "the fallback really was requested: ${http.urls}",
     )
+  }
+
+  /**
+   * Both sources down is a failure, not "this partition is quiet".
+   *
+   * `feed()` used to swallow every network, HTTP and parse error, so the adapter returned a
+   * successful empty page. The repository then neither showed an error nor retried.
+   */
+  @Test
+  fun `a failed fallback feed is reported instead of an empty partition`() {
+    val http = FakeHttp { _, url ->
+      if (url.contains("/webcast/feed/")) {
+        throw IOException("feed offline")
+      } else {
+        throw NetworkException(503, "partition offline")
+      }
+    }
+
+    val error = assertThrows(IOException::class.java) {
+      runBlocking { adapter(http).rooms(categoryId = "1:1010023") }
+    }
+
+    assertTrue(error.message?.contains("feed offline") == true, "the fallback's reason must survive: ${error.message}")
+    assertTrue(
+      http.urls.any { it.contains("/webcast/feed/") },
+      "the feed truly was attempted before reporting the failure: ${http.urls}",
+    )
+  }
+
+  @Test
+  fun `a malformed fallback feed is a protocol error, not an empty page`() {
+    val http = FakeHttp { _, url ->
+      if (url.contains("/webcast/feed/")) {
+        ok("<html>gateway page</html>")
+      } else {
+        throw NetworkException(444, "signature rejected")
+      }
+    }
+
+    assertThrows(PlatformProtocolException::class.java) {
+      runBlocking { adapter(http).rooms(categoryId = "1:1010023") }
+    }
   }
 }

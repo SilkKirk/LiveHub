@@ -160,7 +160,7 @@ fun FollowScreen(state: UiState, onAction: (UiAction) -> Unit) {
           icon = Icons.Outlined.StarOutline,
           title = "还没有关注的主播",
           description = "在首页点击卡片上的星标即可关注。关注列表会通过局域网同步到你的其他设备，" +
-            "关注之后可以在页顶点亮星标，把常看的主播放进特别关注。",
+            "关注之后点卡片封面上的星标，把常看的主播放进特别关注。",
           modifier = Modifier.weight(1f),
         )
       }
@@ -414,6 +414,8 @@ private fun TagEditorSheet(
         }
 
         // Band 3, fixed: writing a tag, and dropping the follow. Neither may scroll away.
+        val pendingTag = draft.trim()
+        val canAddTag = pendingTag.isNotEmpty() && pendingTag !in tags
         Row(verticalAlignment = Alignment.CenterVertically) {
           OutlinedTextField(
             value = draft,
@@ -424,10 +426,14 @@ private fun TagEditorSheet(
           )
           TextButton(
             onClick = {
-              val tag = draft.trim()
-              if (tag.isNotEmpty() && tag !in tags) onTagsChange(tags + tag)
-              draft = ""
+              if (canAddTag) {
+                onTagsChange(tags + pendingTag)
+                draft = ""
+              }
             },
+            // Empty or duplicate text was still a live pink button that cleared the field and
+            // did nothing — the same no-op shape fixed for blocked keywords in round 153.
+            enabled = canAddTag,
           ) { Text("添加") }
         }
 

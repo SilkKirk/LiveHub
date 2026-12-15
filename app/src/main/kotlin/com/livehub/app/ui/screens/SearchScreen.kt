@@ -56,10 +56,12 @@ import com.livehub.app.ui.components.LiveHubFilterChip
 import com.livehub.app.ui.UiAction
 import com.livehub.app.ui.UiState
 import com.livehub.app.ui.components.EmptyState
+import com.livehub.app.ui.components.InlineErrorNotice
 import com.livehub.app.ui.components.InlineLoader
 import com.livehub.app.ui.components.RefreshableBox
 import com.livehub.app.ui.components.StreamerListSkeleton
 import com.livehub.app.ui.components.StreamerSearchCard
+import com.livehub.app.ui.MINI_PLAYER_CLEARANCE
 import com.livehub.core.model.Platform
 import com.livehub.core.model.Streamer
 
@@ -97,6 +99,7 @@ fun SearchScreen(state: UiState, onAction: (UiAction) -> Unit) {
     derivedStateOf {
       val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
       current.searchHasMore &&
+        current.searchPagingError == null &&
         last >= current.searchResults.size - 3 &&
         current.searchResults.isNotEmpty()
     }
@@ -155,7 +158,14 @@ fun SearchScreen(state: UiState, onAction: (UiAction) -> Unit) {
         ) {
           LazyColumn(
             state = listState,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            contentPadding = PaddingValues(
+              start = 12.dp,
+              top = 8.dp,
+              end = 12.dp,
+              // The floating player sits over the bottom-right of every browse screen. Without
+              // this reserve the last result was behind it and the list stopped there.
+              bottom = if (state.miniPlayer) MINI_PLAYER_CLEARANCE else 8.dp,
+            ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.fillMaxSize(),
           ) {
@@ -201,6 +211,16 @@ fun SearchScreen(state: UiState, onAction: (UiAction) -> Unit) {
             }
             if (state.loadingMore) {
               item { InlineLoader() }
+            } else if (state.searchPagingError != null) {
+              // The first page is still valid, so a full-screen ErrorState would hide it. Retrying
+              // reuses the cursor left in `searchCursors`; the previous code only flashed a
+              // snackbar and left the bottom of the list permanently unable to ask again.
+              item(key = "search-paging-error") {
+                InlineErrorNotice(
+                  message = state.searchPagingError,
+                  onRetry = { onAction(UiAction.LoadMoreSearch) },
+                )
+              }
             }
           }
         }

@@ -36,6 +36,7 @@ import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -82,6 +83,9 @@ fun LivePlayer(
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
+  // Held here rather than in the composition scope alone: the scheduled retry belongs to one URL
+  // and must be cancelled when the URL (quality / line / room) changes or the player is disposed.
+  var retryJob by remember { mutableStateOf<Job?>(null) }
 
   val player = remember {
     ExoPlayer.Builder(context).build().apply {
@@ -104,10 +108,18 @@ fun LivePlayer(
   }
 
   DisposableEffect(Unit) {
-    onDispose { player.release() }
+    onDispose {
+      retryJob?.cancel()
+      retryJob = null
+      player.release()
+    }
   }
 
   LaunchedEffect(url, isHls) {
+    // A pending automatic retry belongs to the previous URL. Without this it fired 1.5s later
+    // against the newly prepared stream and overwrote a pause the user had just chosen.
+    retryJob?.cancel()
+    retryJob = null
     if (url.isBlank()) return@LaunchedEffect
     player.setMediaSource(buildMediaSource(url, isHls))
     player.prepare()
@@ -132,12 +144,12 @@ fun LivePlayer(
   // first-frame flag have to start over. With no key they were captured on first composition and
   // never reset — after one automatic retry on the opening stream, no later URL was ever retried,
   // and the loading scrim could never come back. See [PlaybackAttempt].
-  var attempt by remember(url) { mutableStateOf(PlaybackAttempt(url = url)) }
+  val attemptState = remember(url) { mutableStateOf(PlaybackAttempt(url = url)) }
 
   // The listener below is registered once (`LaunchedEffect(player)`) and must judge failures
   // against the URL that is *currently* playing, not the one the composition started with.
   // `rememberUpdatedState` is what makes that possible without re-registering the listener.
-  val currentAttempt by rememberUpdatedState(attempt)
+  val currentAttemptState by rememberUpdatedState(attemptState)
 
   /**
    * The caller's paused flag, read at the moment a failure arrives.
@@ -172,6 +184,10 @@ fun LivePlayer(
           .mapNotNull { it.message }
           .any { it.contains("toASCII", ignoreCase = true) }
 
+        // Any new error supersedes a previously scheduled retry.
+        retryJob?.cancel()
+        retryJob = null
+        val currentAttempt = currentAttemptState.value
         val decision = decideRecovery(
           attempt = currentAttempt,
           error = PlaybackError(url = currentAttempt.url, message = error.message),
@@ -184,13 +200,18 @@ fun LivePlayer(
         when (decision) {
           is PlaybackRecovery.DowngradeToHttp -> currentOnFatalError?.invoke(decision.url)
           is PlaybackRecovery.Retry -> {
-            attempt = decision.attempt
-            scope.launch {
+            currentAttemptState.value = decision.attempt
+            val retriedUrl = decision.attempt.url
+            retryJob = scope.launch {
               delay(RETRY_DELAY_MILLIS)
+              // Re-check after the delay: cancellation normally wins this race, but checking the
+              // URL and the *current* pause flag makes the guarantee independent of scheduling.
+              if (currentAttemptState.value.url != retriedUrl) return@launch
               player.prepare()
-              // The two effects above follow "the caller owns whether the stream is playing"; this
-              // third path is the one that used to call `play()` and overrule a pause.
-              if (decision.resume) player.play() else player.pause()
+              // The caller owns whether the stream is playing. `decision.resume` was a snapshot
+              // taken when the error arrived; reading the live flag keeps a pause made during the
+              // 1.5s wait.
+              if (currentPaused) player.pause() else player.play()
             }
           }
           is PlaybackRecovery.Fatal -> currentOnFatalError?.invoke(decision.message)
@@ -210,12 +231,12 @@ fun LivePlayer(
       }
 
       override fun onRenderedFirstFrame() {
-        attempt = currentAttempt.afterFirstFrame()
+        currentAttemptState.value = currentAttemptState.value.afterFirstFrame()
       }
 
       override fun onPlaybackStateChanged(playbackState: Int) {
         if (playbackState == Player.STATE_READY) {
-          attempt = currentAttempt.afterFirstFrame()
+          currentAttemptState.value = currentAttemptState.value.afterFirstFrame()
         }
       }
     }
@@ -261,7 +282,7 @@ fun LivePlayer(
 
     // Until the first frame arrives PlayerView draws solid black, which reads as a
     // broken screen. Show the room's identity instead.
-    if (attempt.showLoadingScrim) {
+    if (attemptState.value.showLoadingScrim) {
       LoadingScrim(modifier = Modifier.fillMaxSize())
     }
   }

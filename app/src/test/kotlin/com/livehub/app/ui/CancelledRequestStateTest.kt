@@ -15,8 +15,10 @@ import com.livehub.core.model.Streamer
 import com.livehub.platform.api.DanmakuEvent
 import com.livehub.platform.api.LivePlatformAdapter
 import com.livehub.platform.api.PlatformNotFoundException
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -125,6 +127,33 @@ class CancelledRequestStateTest {
   }
 
   /**
+   * Retrying an empty, failed grid uses the loading state, not pull-to-refresh.
+   *
+   * `refresh()` classified every home refresh as a pull. An empty grid has nothing to keep under
+   * the indicator, so the retry left `loading = false` and the screen claimed "现在没有人在直播"
+   * while the retry was still in flight.
+   */
+  @Test
+  fun `retrying an empty home grid shows loading instead of claiming nobody is live`() {
+    http.roomsFailures = 1
+    viewModel.onAction(UiAction.SelectCategory(category("2")))
+    awaitCondition { state.error != null && state.rooms.isEmpty() && !state.loading }
+
+    http.roomsFailures = 0
+    http.blockRooms = true
+    viewModel.onAction(UiAction.Refresh)
+    awaitCondition { state.loading || state.refreshing }
+
+    assertTrue("the empty-state retry must enter loading, not refreshing", state.loading)
+    assertFalse("there is no list to show under a pull indicator", state.refreshing)
+
+    // Release the blocked request by replacing it, so the test leaves no live coroutine behind.
+    http.blockRooms = false
+    viewModel.onAction(UiAction.SelectCategory(category("1")))
+    awaitCondition { !state.loading && state.rooms.isNotEmpty() }
+  }
+
+  /**
    * A fake adapter whose room calls can be told to fail, then work again.
    *
    * `categories()` always answers immediately so `init` gets to the room request under test. The
@@ -138,10 +167,14 @@ class CancelledRequestStateTest {
     /** How many more room calls should fail; decremented on each failing call. */
     @Volatile var roomsFailures: Int = 0
 
+    /** While true, the next room request stays suspended until it is replaced/cancelled. */
+    @Volatile var blockRooms: Boolean = false
+
     override suspend fun categories(): List<Category> =
       listOf(category("1"), category("2"), category("3"), category("4"))
 
     override suspend fun rooms(categoryId: String, cursor: String?, slug: String?): RoomPage {
+      if (blockRooms) awaitCancellation()
       if (roomsFailures > 0) {
         roomsFailures--
         throw RuntimeException("网络断了")

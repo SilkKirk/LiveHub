@@ -1,0 +1,25 @@
+# The repository uses two-space indentation throughout its Kotlin sources, including
+# the plain-JVM modules. Keep the editor configuration aligned with what is committed;
+# see README "构建与验证" for the CI-enforced checks.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{kt,kts}]
+indent_style = space
+indent_size = 2
+
+[*.py]
+indent_style = space
+indent_size = 4
+
+[*.{yml,yaml,json,toml}]
+indent_style = space
+indent_size = 2
+
+[*.md]
+trim_trailing_whitespace = false

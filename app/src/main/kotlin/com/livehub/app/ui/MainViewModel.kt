@@ -76,6 +76,13 @@ class MainViewModel(
   private var followsJob: Job? = null
 
   /**
+   * True when a platform was chosen from the search screen, whose browse data still belongs to
+   * the previous platform. The catalogue is loaded when 首页 is actually entered rather than
+   * during the search, because both screens publish through the same `loading` / `error` slots.
+   */
+  private var browseNeedsReload = false
+
+  /**
    * Counter behind [com.livehub.core.model.DanmakuMessage.seq], reset per room.
    *
    * Only the danmaku collector touches it, and it runs on the main dispatcher, so a plain `Long`
@@ -202,6 +209,7 @@ class MainViewModel(
               lastSearchQuery = "",
               searchResults = emptyList(),
               searchHasMore = false,
+              searchPagingError = null,
               searchFailures = emptyMap(),
               loading = false,
               refreshing = false,
@@ -285,6 +293,7 @@ class MainViewModel(
     when (screen) {
       Screen.Follow -> refreshFollowStatus()
       Screen.Sync -> sync.enterSyncScreen()
+      Screen.Home -> ensureBrowseLoaded()
       else -> Unit
     }
   }
@@ -311,6 +320,21 @@ class MainViewModel(
     // [navigate] does — the page's code and discovery, not necessarily the server.
     if (current == Screen.Sync) sync.leaveSyncScreen()
     _state.update { it.copy(screen = target) }
+    ensureBrowseLoaded()
+  }
+
+  /**
+   * Loads the catalogue for the platform chosen from search, once 首页 is actually on screen.
+   *
+   * The search picker changes [UiState.platform] so a keyword can be re-run against it without
+   * leaving search. Deferring the browse fetch to [navigate] / [back] keeps that search's own
+   * `loading` and `error` flags untouched while still making 首页 consistent on arrival.
+   */
+  private fun ensureBrowseLoaded() {
+    if (_state.value.screen == Screen.Home && browseNeedsReload) {
+      browseNeedsReload = false
+      loadCategories(_state.value.platform)
+    }
   }
 
   /**
@@ -386,6 +410,7 @@ class MainViewModel(
         rooms = emptyList(),
         searchResults = emptyList(),
         searchHasMore = false,
+        searchPagingError = null,
         searchFailures = emptyMap(),
         lastSearchQuery = "",
         screen = Screen.Home,
@@ -393,6 +418,7 @@ class MainViewModel(
       )
     }
     nextCursor = null
+    browseNeedsReload = false
     loadCategories(platform)
   }
 
@@ -421,6 +447,11 @@ class MainViewModel(
       else !current.searchAllPlatforms && platform == current.platform
     if (alreadySelected) return
     if (platform != null) container.preferences.setLastPlatform(platform)
+    val browseChanged = platform != null && platform != current.platform
+    if (browseChanged) {
+      nextCursor = null
+      browseNeedsReload = true
+    }
     searchJob?.cancel()
     searchCursors.clear()
     // The field is the only source that can legitimately hold a keyword here. `lastSearchQuery` is
@@ -435,8 +466,18 @@ class MainViewModel(
         // this chip is about where the search looks.
         platform = platform ?: it.platform,
         searchAllPlatforms = platform == null,
+        // `platform` above is shared with 首页. Leaving the old catalogue and rooms behind means
+        // returning to 首页 would draw 斗鱼 tiles under the 虎牙 tab (and page them with the wrong
+        // category id). Drop the derived browse state now and reload it on arrival.
+        categories = if (browseChanged) emptyList() else it.categories,
+        selectedCategory = if (browseChanged) null else it.selectedCategory,
+        subCategories = if (browseChanged) emptyList() else it.subCategories,
+        selectedSubCategory = if (browseChanged) null else it.selectedSubCategory,
+        rooms = if (browseChanged) emptyList() else it.rooms,
+        hasNextPage = if (browseChanged) false else it.hasNextPage,
         searchResults = emptyList(),
         searchHasMore = false,
+        searchPagingError = null,
         searchFailures = emptyMap(),
         lastSearchQuery = "",
         loading = false,
@@ -663,7 +704,15 @@ class MainViewModel(
       return
     }
     nextCursor = null
-    loadRooms(current.platform, category, reset = true, pullToRefresh = current.screen == Screen.Home)
+    // Pull-to-refresh keeps an existing list visible under the indicator. An empty grid showing
+    // an error is retried through the full-screen ErrorState, not a pull gesture, so it must go
+    // back to `loading`; treating it as a pull made the screen claim "没人直播" mid-retry.
+    loadRooms(
+      current.platform,
+      category,
+      reset = true,
+      pullToRefresh = current.screen == Screen.Home && current.rooms.isNotEmpty(),
+    )
   }
 
   // --------------------------------------------------------------------- search
@@ -700,6 +749,7 @@ class MainViewModel(
           loadingMore = false,
           searchResults = if (sameKeyword) current.searchResults else emptyList(),
           searchHasMore = false,
+          searchPagingError = null,
           error = null,
           searchHistory = container.preferences.settings.searchHistory,
         )
@@ -771,6 +821,7 @@ class MainViewModel(
           loadingMore = false,
           searchResults = if (sameKeyword) current.searchResults else emptyList(),
           searchHasMore = false,
+          searchPagingError = null,
           searchFailures = emptyMap(),
           error = null,
           searchHistory = container.preferences.settings.searchHistory,
@@ -833,7 +884,7 @@ class MainViewModel(
     if (query.isEmpty() || cursor == null || current.loading || current.loadingMore) return
 
     searchJob = viewModelScope.launch {
-      _state.update { it.copy(loadingMore = true) }
+      _state.update { it.copy(loadingMore = true, searchPagingError = null) }
       try {
         val page = container.platformRepository.search(platform, query, cursor)
         searchCursors[platform] = page.nextCursor
@@ -842,13 +893,17 @@ class MainViewModel(
             searchResults = (it.searchResults + page.rooms).distinctBy { room -> room.key },
             searchHasMore = page.hasMore,
             loadingMore = false,
+            searchPagingError = null,
           )
         }
       } catch (cancelled: CancellationException) {
         throw cancelled
       } catch (error: Exception) {
         _state.update {
-          it.copy(loadingMore = false, message = error.message ?: "加载更多失败")
+          it.copy(
+            loadingMore = false,
+            searchPagingError = error.message ?: "加载更多失败",
+          )
         }
       }
     }
@@ -1289,6 +1344,11 @@ class MainViewModel(
         // instead of resetting the flag, so closing the player during a quality switch left it set
         // for the rest of the session.
         switchingQuality = false,
+        // Cancelling an in-flight resolve rethrows from its catch block; without resetting the
+        // flag here the cancelled request's `loading = true` survived into the browse screens and
+        // left both refresh and infinite scroll disabled.
+        loading = false,
+        error = null,
       )
     }
   }

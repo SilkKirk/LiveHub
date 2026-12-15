@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import com.livehub.app.ui.Screen
 import com.livehub.app.ui.UiAction
@@ -289,6 +290,10 @@ class PlayerControlsTest {
 
     val switch = composeRule.onNodeWithTag(DANMAKU_SWITCH_TAG).performScrollTo()
     switch.assertIsOn()
+    switch.assert(
+      SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On),
+    )
+    switch.assert(hasText("显示弹幕"))
 
     // The two chips this replaced: 开 and 关, one of them always selected, neither of them a switch
     // to a screen reader.

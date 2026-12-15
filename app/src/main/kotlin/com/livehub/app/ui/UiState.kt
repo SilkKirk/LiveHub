@@ -145,6 +145,14 @@ data class UiState(
   val recentRooms: List<Streamer> = emptyList(),
   /** Cursor for the next page of search results, null when exhausted. */
   val searchHasMore: Boolean = false,
+  /**
+   * Why the next page of the current single-platform search could not be fetched.
+   *
+   * Kept apart from [searchFailures] (cross-platform, per platform) and [error] (a failed first
+   * page that replaces the results): the first page is still on screen and valid here, so the
+   * screen needs a small retry entry at the bottom of the list instead of a full-screen error.
+   */
+  val searchPagingError: String? = null,
   val room: Streamer? = null,
   val variants: List<StreamVariant> = emptyList(),
   val selectedVariant: StreamVariant? = null,

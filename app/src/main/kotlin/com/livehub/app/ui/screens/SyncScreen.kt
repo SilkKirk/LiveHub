@@ -68,6 +68,7 @@ import com.livehub.app.sync.LocalNetworkAccess
 import com.livehub.app.ui.components.PageHeader
 import com.livehub.app.ui.components.SectionHeader
 import com.livehub.app.ui.components.listRowColors
+import com.livehub.app.ui.MINI_PLAYER_CLEARANCE
 import com.livehub.app.ui.UiAction
 import com.livehub.app.ui.UiState
 import com.livehub.core.sync.SyncLogEntry
@@ -129,7 +130,7 @@ fun SyncScreen(
       start = PAGE_INSET,
       top = 0.dp,
       end = PAGE_INSET,
-      bottom = PAGE_INSET,
+      bottom = if (state.miniPlayer) MINI_PLAYER_CLEARANCE else PAGE_INSET,
     ),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
@@ -332,7 +333,9 @@ private fun ThisDeviceCard(
             text = state.deviceName.ifBlank { UNNAMED_DEVICE },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
+            // At 2.0× the long right-hand action squeezes the left column; "Pixel 7" was drawn
+            // as "Pixel…". A second line still fits in 1.0×/1.5× and keeps the identifier whole.
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
           )
         }

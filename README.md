@@ -60,8 +60,10 @@
 :platform:bilibili      哔哩哔哩适配器
 ```
 
-`core:*` 与 `platform:*` 全部是**纯 JVM 模块**，因此签名算法、协议编解码与同步合并
-逻辑都能在普通 JVM 单元测试中验证，不需要模拟器或 Robolectric。
+`:core:common`、`:core:model`、`:core:network`、`:core:data`、`:core:sync`、`:platform-api`
+与 `:platform:*` 是**纯 JVM 模块**，因此签名算法、协议编解码与同步合并逻辑都能在普通 JVM
+单元测试中验证，不需要模拟器或 Robolectric。`:core:designsystem` 是 Android 库（Compose 主题），
+`:app` 是 Android 应用壳。
 
 ---
 
@@ -155,22 +157,26 @@
 ```
 .github/workflows/ci.yml           构建 + 单元测试 + Lint + APK 产物 + 仪器测试
 .github/workflows/release.yml      推 vX.Y.Z 标签时构建签名 APK 并发布 Release
-.github/workflows/diagnostics.yml  仅编译并上传完整编译日志（快速反馈）
+.github/workflows/diagnostics.yml  手动触发的编译诊断，上传完整编译日志
 ```
 
 CI 步骤：
 
 1. JDK 17 (temurin) + Gradle 缓存
 2. 安装 `platforms;android-37.2` 与 `build-tools;37.0.0`
-3. `./gradlew :app:lintDebug`
-4. `./gradlew test`（全模块 JVM 单元测试）
-5. `./gradlew :app:assembleDebug` 与 `:app:assembleRelease`
-6. 上传测试报告与 debug APK
-7. 在 API 34 模拟器上运行 `connectedDebugAndroidTest`
-8. 把这一轮渲染出来的截图与 `.github/screenshot-baseline/` 比对（容差 ≤64 像素且单通道 ≤2），
+3. 源码门禁（纯 Python，先于编译）：断言参数顺序按文件 import 判定 JUnit 4 / Jupiter、
+   `IconButton` 48dp 触控目标、截图比较器 self-test
+4. `./gradlew lintDebug`（覆盖全部 Android 模块：`:app` 与 `:core:designsystem`）
+5. `./gradlew test`（全模块 JVM 单元测试；`:app` 同时使用 JUnit 4 与 Jupiter）
+6. `./gradlew :app:assembleDebug` 与 `:app:assembleRelease`（独立 job 并行）
+7. 上传测试报告与 debug APK
+8. 在 API 34 模拟器上运行 `connectedDebugAndroidTest`
+9. 把这一轮渲染出来的截图与 `.github/screenshot-baseline/` 比对（容差 ≤64 像素且单通道 ≤2），
    超出即判失败——更新基线的流程见 [该目录的 README](.github/screenshot-baseline/README.md)
 
 产物在 Actions 的 **Artifacts → livehub-debug-apk** 下载，截图在 **ui-screenshots**。
+发布 workflow 在构建前复跑同样的源码门禁、`lintDebug` 与 JVM 测试；仪器测试和截图门禁由
+`ci.yml` 负责，因此正式版本应从 Android CI 已通过的提交打标签。
 
 ### 发布正式版（Release）
 

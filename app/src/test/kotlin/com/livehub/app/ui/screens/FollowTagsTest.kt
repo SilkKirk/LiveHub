@@ -6,11 +6,14 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import com.livehub.app.ui.Screen
 import com.livehub.app.ui.UiAction
@@ -132,6 +135,29 @@ class FollowTagsTest {
     composeRule.onNodeWithText("完成").assertIsDisplayed()
     composeRule.onNodeWithText("标签只用于关注页筛选，会随关注列表一起同步到已配对的设备。")
       .assertIsDisplayed()
+  }
+
+  /** An empty draft is not something to add; the button must not look live and clear nothing. */
+  @Test
+  fun `an empty draft cannot be added`() {
+    render(state())
+    composeRule.onNodeWithText("标题 1").performTouchInput { longClick() }
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithText("添加").assertIsNotEnabled()
+  }
+
+  /** A tag already on the room is a no-op; entering it must not present a live add button. */
+  @Test
+  fun `a tag that is already present cannot be added twice`() {
+    render(state())
+    composeRule.onNodeWithText("标题 1").performTouchInput { longClick() }
+    composeRule.waitForIdle()
+
+    composeRule.onNode(hasSetTextAction()).performTextInput("常看")
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithText("添加").assertIsNotEnabled()
   }
 
   @Test

@@ -21,7 +21,10 @@ typo. That has cost this project four separate CI runs.
 
 The check is deliberately narrow so it has no false positives:
 
-  * it only inspects files under the JUnit 5 source sets (`core/` and `platform/`);
+  * it classifies each test file by its imports (`org.junit.jupiter.*` → Jupiter,
+    `org.junit.Assert` / `org.junit.Test` / `org.junit.runner.*` → JUnit 4), not by its path.
+    `:app` mostly uses JUnit 4 but has one real Jupiter test; `platform-api` can gain tests too;
+  * files that import both APIs are reported, because no single argument order is right there;
   * `assertTrue`/`assertFalse`/`assertNull`/`assertNotNull` with a string literal as the
     **first** argument are always wrong there, because a boolean or a null cannot be a literal;
   * `assertEquals` with three or more arguments is wrong when the first is a string literal
@@ -39,7 +42,13 @@ import sys
 
 # Calls whose first argument can never legitimately be a string in a Jupiter assertion.
 UNARY = ("assertTrue", "assertFalse", "assertNull", "assertNotNull")
-JUPITER_ROOTS = ("core", "platform")
+JUPITER_IMPORT = re.compile(r"^import\s+org\.junit\.jupiter\.", re.M)
+JUNIT4_IMPORT = re.compile(
+    r"^import\s+org\.junit\.(?:Assert|Test|Before|After|BeforeClass|AfterClass|Rule|ClassRule|"
+    r"Ignore|Assume|runner\.|rules\.)",
+    re.M,
+)
+TEST_SOURCE = re.compile(r"/src/(?:test|androidTest)/")
 
 CALL = re.compile(r"\b(assert\w+)\s*\(")
 # A *bare* string literal: `"…"` and nothing else. Deliberately not `startswith('"')`, because
@@ -105,8 +114,23 @@ def calls_in(source):
         yield line, name, [arg.strip() for arg in args]
 
 
-def violations(path, source):
+def framework_of(source):
+    """Returns ``jupiter``, ``junit4``, ``mixed`` or ``None`` from a test file's imports."""
+    jupiter = bool(JUPITER_IMPORT.search(source))
+    junit4 = bool(JUNIT4_IMPORT.search(source))
+    if jupiter and junit4:
+        return "mixed"
+    if jupiter:
+        return "jupiter"
+    if junit4:
+        return "junit4"
+    return None
+
+
+def violations(source, framework):
     found = []
+    if framework != "jupiter":
+        return found
     for line, name, args in calls_in(source):
         if not args:
             continue
@@ -124,19 +148,65 @@ def violations(path, source):
     return found
 
 
+def run_self_test():
+    """Exercises both frameworks, both message positions, and mixed imports."""
+    jupiter = "import org.junit.jupiter.api.Assertions.assertTrue\n"
+    junit4 = "import org.junit.Assert.assertTrue\n"
+    cases = [
+        ("Jupiter unary wrong order", jupiter + 'assertTrue("message", true)', "jupiter", 1),
+        ("Jupiter unary correct", jupiter + 'assertTrue(true, "message")', "jupiter", 0),
+        (
+            "Jupiter equals wrong order",
+            jupiter + 'assertEquals("message", 1, count)',
+            "jupiter",
+            1,
+        ),
+        (
+            "Jupiter equals correct",
+            jupiter + 'assertEquals(1, count, "message")',
+            "jupiter",
+            0,
+        ),
+        ("JUnit 4 unary", junit4 + 'assertTrue("message", true)', "junit4", 0),
+        ("JUnit 4 equals", junit4 + 'assertEquals("message", 1, count)', "junit4", 0),
+        ("Jupiter import classification", jupiter, "jupiter", 0),
+        ("JUnit 4 import classification", junit4, "junit4", 0),
+        ("mixed imports", jupiter + junit4, "mixed", 0),
+    ]
+    for label, source, expected_framework, expected_count in cases:
+        actual_framework = framework_of(source)
+        if actual_framework != expected_framework:
+            raise AssertionError(
+                f"{label}: framework {actual_framework!r}, expected {expected_framework!r}"
+            )
+        actual_count = len(violations(source, actual_framework))
+        if actual_count != expected_count:
+            raise AssertionError(f"{label}: {actual_count} findings, expected {expected_count}")
+
+
 def main():
+    run_self_test()
     root = pathlib.Path(__file__).resolve().parents[2]
     problems = 0
-    for relative_root in JUPITER_ROOTS:
-        for path in sorted((root / relative_root).rglob("*.kt")):
-            if "src/test" not in path.as_posix():
-                continue
-            for line, name, why in violations(path, path.read_text(encoding="utf-8")):
-                problems += 1
-                print(f"::error file={path.relative_to(root)},line={line}::{name}: {why}")
+    for path in sorted(root.rglob("*.kt")):
+        if {"build", ".gradle"} & set(path.parts):
+            continue
+        if not TEST_SOURCE.search(path.as_posix()):
+            continue
+        framework = framework_of(path.read_text(encoding="utf-8"))
+        if framework == "mixed":
+            problems += 1
+            print(
+                f"::error file={path.relative_to(root)}::test file imports both JUnit 4 and Jupiter; "
+                "pick one framework so the assertion order is unambiguous"
+            )
+            continue
+        for line, name, why in violations(path.read_text(encoding="utf-8"), framework):
+            problems += 1
+            print(f"::error file={path.relative_to(root)},line={line}::{name}: {why}")
     if problems:
         print(f"{problems} assertion(s) put the message in the JUnit 4 position.")
-        print("These modules are JUnit 5: the message goes last. See loop-runbook.md section 4.")
+        print("Jupiter files put the message last; JUnit 4 files put it first. See README/CI notes.")
         return 1
     print("assertion argument order: ok")
     return 0

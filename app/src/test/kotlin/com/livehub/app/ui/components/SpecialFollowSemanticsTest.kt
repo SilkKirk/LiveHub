@@ -41,7 +41,7 @@ import org.robolectric.annotation.Config
  * Both were gesture- or colour-only, which reads as "works" on a phone and as "nothing happens" with
  * TalkBack on. The avatar strip opens a room with a tap and reorders with a press-and-hold followed
  * by a drag: a screen reader cannot produce either, so the strip could be walked through, announced
- * correctly ("特别关注 团团") and acted on in no way at all. The picker's rows carried their state in
+ * correctly ("特别关注 团团，直播中") and acted on in no way at all. The picker's rows carried their state in
  * an 18dp tick with `contentDescription = null`, so every row sounded the same and nothing said which
  * of them were pinned.
  *
@@ -114,7 +114,7 @@ class SpecialFollowSemanticsTest {
     renderStrip(calls)
 
     val avatar = composeRule.onNode(
-      hasContentDescription("特别关注 团团") and
+      hasContentDescription("特别关注 团团，直播中") and
         SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button),
     )
     avatar.assertIsDisplayed()
@@ -130,7 +130,7 @@ class SpecialFollowSemanticsTest {
    *
    * A drag is a delta and an action menu can only say a direction, so the menu gets the neighbour a
    * step would reach — the same `onReorder` the handler calls, with the same index arithmetic. Only
-   * the directions that can still move are offered: on the first slot an 上移 would be an entry that
+   * the directions that can still move are offered: on the first slot a 左移 would be an entry that
    * does nothing, which reads as a broken control rather than as the start of the row.
    */
   @Test
@@ -140,19 +140,19 @@ class SpecialFollowSemanticsTest {
 
     assertEquals(
       "the first slot can only move right: ${labelsOf("团团")}",
-      listOf("下移"),
+      listOf("右移"),
       labelsOf("团团"),
     )
     assertEquals(
       "the last slot can only move left: ${labelsOf("宝宝")}",
-      listOf("上移"),
+      listOf("左移"),
       labelsOf("宝宝"),
     )
 
     // Invoking the action is what the screen reader does once the entry is chosen, and it has to
     // reach the callback the gesture uses — not a second implementation of "move one slot left".
-    val up = actionsOf("宝宝").single()
-    assertTrue("the action must report that it handled the move: $up", up.action())
+    val moveLeft = actionsOf("宝宝").single()
+    assertTrue("the action must report that it handled the move: $moveLeft", moveLeft.action())
     composeRule.waitForIdle()
     assertEquals(
       "the action has to reuse the drag's own callback: $calls",
@@ -169,7 +169,9 @@ class SpecialFollowSemanticsTest {
    * lists, so a row's own actions survive being merged into a list row).
    */
   private fun actionsOf(name: String): List<CustomAccessibilityAction> =
-    composeRule.onNodeWithContentDescription("特别关注 $name").fetchSemanticsNode()
+    composeRule.onNodeWithContentDescription(
+      "特别关注 $name，${if (name == "团团") "直播中" else "未开播"}",
+    ).fetchSemanticsNode()
       .config.getOrNull(SemanticsActions.CustomActions).orEmpty()
 
   private fun labelsOf(name: String): List<String> = actionsOf(name).map { it.label }

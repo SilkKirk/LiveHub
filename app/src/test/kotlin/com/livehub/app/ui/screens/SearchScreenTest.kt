@@ -237,6 +237,34 @@ class SearchScreenTest {
     composeRule.onNodeWithText("斗鱼返回了网页而不是数据，请稍后重试").assertIsDisplayed()
   }
 
+  /**
+   * A failed second page leaves the valid first page alone and offers a retry at the list's end.
+   *
+   * With `searchHasMore` still true this is exactly the state that used to show only a transient
+   * snackbar: the page looked complete, and infinite scroll had no new state change to trigger on.
+   */
+  @Test
+  fun `a failed next page stays in the results with a retry`() {
+    val actions = mutableListOf<UiAction>()
+    render(
+      searchState().copy(
+        searchQuery = "英雄联盟",
+        lastSearchQuery = "英雄联盟",
+        searchResults = listOf(streamer("1", "一条小团团", "今天继续冲分！冲击王者一百星")),
+        searchHasMore = true,
+        searchPagingError = "网络开小差了，请稍后重试",
+      ),
+      onAction = { actions += it },
+    )
+
+    composeRule.onNodeWithText("今天继续冲分！冲击王者一百星").assertIsDisplayed()
+    composeRule.onNodeWithText("网络开小差了，请稍后重试").assertIsDisplayed()
+    composeRule.onNodeWithText("重试").performClick()
+    composeRule.waitForIdle()
+
+    assertEquals(listOf<UiAction>(UiAction.LoadMoreSearch), actions)
+  }
+
   /** A home-screen load failure must not be reported here as a search failure. */
   @Test
   fun `a load error from another screen is not a search failure`() {
