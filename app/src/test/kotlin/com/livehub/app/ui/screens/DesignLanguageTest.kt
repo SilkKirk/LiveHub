@@ -188,9 +188,9 @@ class DesignLanguageTest {
     )
     composeInWindow { FollowScreen(state = state, onAction = {}) }
 
-    val liveLeft = composeRule.onNodeWithContentDescription("特别关注 在播的")
+    val liveLeft = composeRule.onNodeWithContentDescription("特别关注 在播的，直播中")
       .fetchSemanticsNode().boundsInRoot.left
-    val offlineLeft = composeRule.onNodeWithContentDescription("特别关注 未开播的")
+    val offlineLeft = composeRule.onNodeWithContentDescription("特别关注 未开播的，未开播")
       .fetchSemanticsNode().boundsInRoot.left
 
     assertTrue(

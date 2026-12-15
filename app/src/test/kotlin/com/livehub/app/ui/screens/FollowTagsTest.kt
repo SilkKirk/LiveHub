@@ -5,9 +5,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithText
@@ -144,7 +148,7 @@ class FollowTagsTest {
     composeRule.onNodeWithText("标题 1").performTouchInput { longClick() }
     composeRule.waitForIdle()
 
-    composeRule.onNodeWithText("添加").assertIsNotEnabled()
+    editorAddButton().assertIsNotEnabled()
   }
 
   /** A tag already on the room is a no-op; entering it must not present a live add button. */
@@ -157,8 +161,19 @@ class FollowTagsTest {
     composeRule.onNode(hasSetTextAction()).performTextInput("常看")
     composeRule.waitForIdle()
 
-    composeRule.onNodeWithText("添加").assertIsNotEnabled()
+    editorAddButton().assertIsNotEnabled()
   }
+
+  /**
+   * The editor's 添加 button, not the 添加 label under the avatar strip behind the sheet.
+   *
+   * The strip's label is plain text; the action is the node with the Button role. Without this
+   * distinction `onNodeWithText("添加")` matches both and the assertion never reaches its subject.
+   */
+  private fun editorAddButton() = composeRule.onNode(
+    hasText("添加") and
+      SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button),
+  )
 
   @Test
   fun `an empty tag filter names the tag`() {
