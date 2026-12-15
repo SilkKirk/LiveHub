@@ -80,18 +80,21 @@ class DouyinCancellationTest {
     }
   }
 
-  /** The lenient half must still be lenient: a plain failure is not allowed to escape. */
+  /**
+   * A plain failure is not an empty page.
+   *
+   * The feed fallback is still attempted for a signature-rejected partition, but when that
+   * fallback fails too the error must escape to the repository's retry policy instead of being
+   * reported as "this partition has nothing on air".
+   */
   @Test
-  fun `an ordinary failure still falls back`() {
+  fun `an ordinary failure is reported when the fallback feed also fails`() {
     val http = FakeHttp { throw java.io.IOException("connection reset") }
 
-    val page = runBlocking { adapter(http).rooms(categoryId = "1:1", cursor = null, slug = null) }
+    assertThrows<java.io.IOException> {
+      runBlocking { adapter(http).rooms(categoryId = "1:1", cursor = null, slug = null) }
+    }
 
     assertEquals(2, http.urls.size, "partition then feed: ${http.urls}")
-    assertEquals(
-      0,
-      page.rooms.size,
-      "a failed partition shows nothing rather than throwing: ${page.rooms}",
-    )
   }
 }

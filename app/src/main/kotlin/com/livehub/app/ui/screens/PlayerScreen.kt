@@ -1332,6 +1332,9 @@ internal fun PlayerSettings(
       // accessibility nodes: TalkBack announced only "开关，已开启", and the text could not toggle.
       modifier = Modifier
         .fillMaxWidth()
+        // The Switch used to supply this 48dp minimum itself. Moving ownership of the toggle to
+        // the row must not shorten the row and shift every section below it up by 16dp.
+        .heightIn(min = 48.dp)
         .testTag(DANMAKU_SWITCH_TAG)
         .toggleable(
           value = state.danmakuEnabled,
