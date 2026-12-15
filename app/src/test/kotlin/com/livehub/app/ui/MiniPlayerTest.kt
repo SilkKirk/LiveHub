@@ -4,14 +4,11 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasScrollAction
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.performScrollToNode
 import com.livehub.core.model.Platform
 import com.livehub.core.model.Streamer
 import com.livehub.core.sync.SyncLogEntry
@@ -78,12 +75,24 @@ class MiniPlayerTest {
     )
   }
 
-  /** Scrolls the page's only vertical list to its last item and lets the layout settle. */
-  private fun scrollToLastCard() {
+  /**
+   * Jumps the page's only vertical list to [index] and lets the layout settle.
+   *
+   * A direct `ScrollToIndex` rather than `performScrollToNode`: the compact player shows an
+   * indeterminate spinner, the test clock is frozen so it cannot keep that animation idle, and
+   * the matcher-driven helper waits for idle internally. This is the same route `scrollToLastCard`
+   * has always used for the home and follow grids.
+   */
+  private fun scrollToIndex(index: Int) {
     composeRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
-      .performSemanticsAction(SemanticsActions.ScrollToIndex) { it(rooms.lastIndex) }
+      .performSemanticsAction(SemanticsActions.ScrollToIndex) { it(index) }
     composeRule.mainClock.advanceTimeBy(500L)
     composeRule.waitForIdle()
+  }
+
+  /** Scrolls a generated list of [rooms] to its last item. */
+  private fun scrollToLastCard() {
+    scrollToIndex(rooms.lastIndex)
   }
 
   /**
@@ -144,9 +153,9 @@ class MiniPlayerTest {
     render(miniState(screen = Screen.Settings))
 
     val footer = "聚合直播客户端，支持斗鱼、虎牙、抖音与哔哩哔哩。仅用于学习交流。"
-    composeRule.onNode(hasScrollAction()).performScrollToNode(hasText(footer))
-    composeRule.mainClock.advanceTimeBy(500L)
-    composeRule.waitForIdle()
+    // 0 header, 1 appearance, 2 danmaku, 3 blocked words, 4 playback, 5 background,
+    // 6 storage, 7 accounts, 8 about — the final item in SettingsScreen's LazyColumn.
+    scrollToIndex(8)
 
     assertAboveWindow(footer)
   }
@@ -166,9 +175,8 @@ class MiniPlayerTest {
     render(miniState(screen = Screen.Sync).copy(syncLog = log))
 
     val lastRow = "关注 · 设备40"
-    composeRule.onNode(hasScrollAction()).performScrollToNode(hasText(lastRow))
-    composeRule.mainClock.advanceTimeBy(500L)
-    composeRule.waitForIdle()
+    // 0 header through 8 "同步记录" section title, then one item per log entry.
+    scrollToIndex(8 + log.size)
 
     assertAboveWindow(lastRow)
   }
